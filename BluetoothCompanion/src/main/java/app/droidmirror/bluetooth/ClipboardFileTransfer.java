@@ -155,6 +155,23 @@ final class ClipboardFileTransfer {
             if (!begun) events.accept(new JSONObject().put("type", "clipboardFilePrepareEnd").put("id", candidate));
         }
     }
+    /**
+     * Sends bytes that are not on the phone clipboard (a new screenshot) to the Mac clipboard.
+     * Returns false when it should be retried on a later poll; true once started or rejected.
+     * A later phone copy still supersedes it through the usual baseline checks.
+     */
+    boolean offer(String name, byte[] data, IClipboardBridge service) throws Exception {
+        if (!ClipboardFilePolicy.allowed(data.length) || !ClipboardFilePolicy.nameAllowed(name)) return true;
+        if (incoming != null) return false;
+        String token = service.readToken();
+        if (token == null || !sampled || !token.equals(baseline)) return false;
+        cancelOutgoing();
+        outgoing = UUID.randomUUID().toString().toUpperCase(java.util.Locale.ROOT);
+        outgoingData = data; outgoingSize = data.length; outgoingName = name; outgoingToken = token;
+        replayAttempts = 0; replayPending = false; sentOffset = 0; sentAt = clock.getAsLong();
+        begin();
+        return true;
+    }
     void receive(JSONObject event, IClipboardBridge service) throws Exception {
         String type = event.optString("type"), id = event.optString("id");
         if (!id.matches("[a-fA-F0-9-]{36}")) return;

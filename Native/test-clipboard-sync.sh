@@ -31,5 +31,7 @@ JAVA
   "$work/stubs/PackageInstallClient.java" \
   BluetoothCompanion/src/main/java/app/droidmirror/bluetooth/ApkInstallPolicy.java \
   BluetoothCompanion/src/main/java/app/droidmirror/bluetooth/ClipboardFile{Policy,Transfer}.java \
-  BluetoothCompanion/tests/ClipboardFileTransferTest.java
+  BluetoothCompanion/src/main/java/app/droidmirror/bluetooth/ScreenshotWatcher.java \
+  BluetoothCompanion/tests/ClipboardFileTransferTest.java BluetoothCompanion/tests/ScreenshotWatcherTest.java
 "$task_java/bin/java" -cp "$work/files:$task_json" app.droidmirror.bluetooth.ClipboardFileTransferTest
+"$task_java/bin/java" -cp "$work/files:$task_json" app.droidmirror.bluetooth.ScreenshotWatcherTest

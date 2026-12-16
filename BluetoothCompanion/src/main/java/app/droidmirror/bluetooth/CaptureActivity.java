@@ -266,6 +266,14 @@ public final class CaptureActivity extends Activity {
         options.addView(button("Allow notification forwarding (optional)", () -> open(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))));
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             options.addView(button("Allow DroidMirror status notifications", () -> requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 3)));
+        options.addView(text("Send new photos to your computer's clipboard while clipboard mirroring is on. The phone's own clipboard is not changed. Each photo must be under 5 MB.", 15, false));
+        options.addView(photoOption("New screenshots", NewPhotoSource.KEY_SCREENSHOTS, true));
+        options.addView(photoOption("New camera photos", NewPhotoSource.KEY_CAMERA, false));
+        CheckBox anyPhoto = photoOption("Any new photo (needs photo access)", NewPhotoSource.KEY_ANY, false);
+        anyPhoto.setEnabled(NewPhotoSource.granted(this) || anyPhoto.isChecked());
+        options.addView(anyPhoto);
+        if (!NewPhotoSource.granted(this))
+            options.addView(button("Allow photo access (optional; otherwise Shizuku reads screenshots and camera photos)", () -> requestPermissions(new String[]{NewPhotoSource.permission()}, 4)));
         options.addView(button("Notification forwarding setup and background features", () -> open(new Intent(this, app.droidmirror.bluetooth.bridge.BridgeSettingsActivity.class))));
         screenOff = new CheckBox(this); screenOff.setText("Turn phone display off while mirroring");
         screenOff.setChecked(getSharedPreferences("ready", MODE_PRIVATE).getBoolean("panelOff", true));
@@ -373,6 +381,12 @@ public final class CaptureActivity extends Activity {
         TextView view = new TextView(this); view.setText(value); view.setTextSize(size); view.setTextColor(Color.rgb(32, 42, 64));
         if (bold) view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         view.setPadding(0, dp(6), 0, dp(8)); return view;
+    }
+    private CheckBox photoOption(String label, String key, boolean fallback) {
+        CheckBox option = new CheckBox(this); option.setText(label);
+        option.setChecked(getSharedPreferences(NewPhotoSource.PREFS, MODE_PRIVATE).getBoolean(key, fallback));
+        option.setOnCheckedChangeListener((v, checked) -> getSharedPreferences(NewPhotoSource.PREFS, MODE_PRIVATE).edit().putBoolean(key, checked).apply());
+        return option;
     }
     private Button button(String label, Runnable action) {
         Button result = new Button(this); result.setText(label); result.setAllCaps(false); result.setMinHeight(dp(48));
