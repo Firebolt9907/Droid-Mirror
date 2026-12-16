@@ -249,5 +249,76 @@ public final class ClipboardBridgeService extends IClipboardBridge.Stub {
         } catch (Exception | LinkageError failure) { failed(failure); return false; }
         finally { Binder.restoreCallingIdentity(identity); }
     }
+    // New photos are read directly as shell when the app lacks photo access; they never touch the clipboard.
+    private static final String[] SCREENSHOT_DIRS = {
+        "/storage/emulated/0/Pictures/Screenshots", "/storage/emulated/0/DCIM/Screenshots" };
+    private static final String[] CAMERA_DIRS = { "/storage/emulated/0/DCIM/Camera" };
+    private static final int IMAGE_CHUNK = 256 * 1024;
+    private static boolean imageDirectory(String path) {
+        return java.util.Arrays.asList(SCREENSHOT_DIRS).contains(path) || java.util.Arrays.asList(CAMERA_DIRS).contains(path);
+    }
+    private static boolean imageName(String name) {
+        String lower = name.toLowerCase(java.util.Locale.ROOT);
+        return !lower.startsWith(".") && ClipboardFilePolicy.nameAllowed(name)
+            && (lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".webp") || lower.endsWith(".heic"));
+    }
+    private static java.io.File imageFile(String path) throws java.io.IOException {
+        java.io.File file = new java.io.File(path);
+        String parent = file.getParent();
+        if (parent == null || !imageDirectory(parent) || !imageName(file.getName())) return null;
+        java.io.File canonical = file.getCanonicalFile();
+        if (canonical.getParent() == null || !canonical.getParent().equals(new java.io.File(parent).getCanonicalPath())) return null;
+        return file;
+    }
+    /** Newest image in the scoped folders (1 = screenshots, 2 = camera) as JSON, "" when none, or null while locked/unreadable. */
+    @Override public synchronized String latestImage(int scopes) {
+        long identity = Binder.clearCallingIdentity();
+        try {
+            ensureLooper();
+            if (locked()) return null;
+            java.util.ArrayList<String> directories = new java.util.ArrayList<>();
+            if ((scopes & 1) != 0) directories.addAll(java.util.Arrays.asList(SCREENSHOT_DIRS));
+            if ((scopes & 2) != 0) directories.addAll(java.util.Arrays.asList(CAMERA_DIRS));
+            if (directories.isEmpty()) return "";
+            java.io.File newest = null;
+            boolean readable = false;
+            for (String directory : directories) {
+                java.io.File[] entries = new java.io.File(directory).listFiles();
+                if (entries == null) continue;
+                readable = true;
+                for (java.io.File entry : entries) {
+                    if (entry.isFile() && imageName(entry.getName())
+                            && (newest == null || entry.lastModified() > newest.lastModified())) newest = entry;
+                }
+            }
+            if (newest == null) return readable || directories.stream().noneMatch(path -> new java.io.File(path).exists()) ? "" : null;
+            return new org.json.JSONObject().put("source", "shell:" + scopes).put("path", newest.getPath()).put("name", newest.getName())
+                .put("size", newest.length()).put("modified", newest.lastModified()).put("order", newest.lastModified()).toString();
+        } catch (Exception | LinkageError failure) {
+            android.util.Log.w("DroidMirrorClipboard", "latestImage failed", failure);
+            return null;
+        } finally { Binder.restoreCallingIdentity(identity); }
+    }
+    @Override public synchronized byte[] readImageChunk(String path, long modified, int offset) {
+        if (path == null || offset < 0 || offset >= ClipboardFilePolicy.LIMIT) return null;
+        long identity = Binder.clearCallingIdentity();
+        try {
+            ensureLooper();
+            if (locked()) return null;
+            java.io.File file = imageFile(path);
+            if (file == null || file.lastModified() != modified || !ClipboardFilePolicy.allowed(file.length())) return null;
+            try (java.io.RandomAccessFile input = new java.io.RandomAccessFile(file, "r")) {
+                long length = input.length();
+                if (offset > length) return null;
+                byte[] chunk = new byte[(int) Math.min(IMAGE_CHUNK, length - offset)];
+                input.seek(offset);
+                input.readFully(chunk);
+                return chunk;
+            }
+        } catch (Exception | LinkageError failure) {
+            android.util.Log.w("DroidMirrorClipboard", "readImageChunk failed", failure);
+            return null;
+        } finally { Binder.restoreCallingIdentity(identity); }
+    }
     @Override public void destroy() { System.exit(0); }
 }

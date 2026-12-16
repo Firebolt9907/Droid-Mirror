@@ -8,5 +8,7 @@ interface IClipboardBridge {
     String readFileInfo() = 5;
     byte[] readFileChunk(String uri, int offset) = 6;
     boolean writeFile(String uri, String expectedToken) = 7;
+    String latestImage(int scopes) = 8;
+    byte[] readImageChunk(String path, long modified, int offset) = 9;
     void destroy() = 16777114;
 }

@@ -32,6 +32,19 @@ the clipboard subscription. Clipboard commands do not own or restart capture.
 A separate non-daemon Shizuku user service accesses Android's shell clipboard;
 it does not replace the display-recovery daemon or acquire a display lease.
 
+New phone photos can also go straight to the Mac clipboard without touching the
+phone's clipboard (Android **Optional features → New screenshots / New camera photos /
+Any new photo**; screenshots are on by default). A MediaStore `ContentObserver`
+(no permission needed) marks a change; the next 750 ms clipboard poll then reads the
+newest finished image and sends it over the existing phone-to-Mac file transfer. With
+full photo access (`READ_MEDIA_IMAGES`, or `READ_EXTERNAL_STORAGE` before Android 13)
+the app reads it through MediaStore; otherwise the Shizuku clipboard helper reads
+`Pictures/Screenshots`, `DCIM/Screenshots` and `DCIM/Camera` directly. "Any new photo"
+requires photo access. Photos that existed when the session started, after unlock, or
+before a scope change are never sent; photos of 5 MB or more are skipped. A phone
+copy made during the transfer supersedes it. Still requires the Shizuku clipboard
+helper: the Mac only accepts clipboard files while the phone reports clipboard ready.
+
 Neither device uploads its pre-existing clipboard when subscribing/reconnecting.
 Remote writes are suppressed from echoing back. A local Mac copy made since the
 last poll takes priority over an arriving phone update. There is no durable retry

@@ -277,6 +277,32 @@ public final class ClipboardFileTransferTest {
             check(preparingEvents.getFirst().optString("type").equals("clipboardFilePrepare"));
             check(preparingEvents.getLast().optString("type").equals("clipboardFileBegin"));
             check(preparingEvents.getFirst().getString("id").equals(preparingEvents.getLast().getString("id")));
+            // Screenshots are offered without touching the phone clipboard.
+            ArrayList<JSONObject> shotEvents = new ArrayList<>();
+            ClipboardFileTransfer shots = new ClipboardFileTransfer(new Context(cache.toFile()), fileEvents(shotEvents));
+            Bridge shotBridge = new Bridge();
+            byte[] png = new byte[ClipboardFilePolicy.CHUNK + 5];
+            check(!shots.offer("Screenshot_1.png", png, shotBridge));
+            shots.poll(shotBridge);
+            check(shots.offer("Screenshot_1.png", png, shotBridge));
+            JSONObject shotBegin = shotEvents.getLast();
+            check(shotBegin.optString("type").equals("clipboardFileBegin") && shotBegin.optString("name").equals("Screenshot_1.png")
+                && shotBegin.optInt("size") == png.length && shotBridge.written == null);
+            String shotId = shotBegin.optString("id");
+            shots.receive(event("clipboardFileAck", shotId, 0).put("window", 8), shotBridge);
+            check(shotEvents.getLast().optString("type").equals("clipboardFileChunk") && shotEvents.getLast().optInt("offset") == ClipboardFilePolicy.CHUNK);
+            shots.receive(event("clipboardFileAck", shotId, png.length), shotBridge);
+            check(shots.offer("bad/name.png", png, shotBridge));
+            check(shots.offer("big.png", new byte[ClipboardFilePolicy.LIMIT], shotBridge));
+            int before = shotEvents.size();
+            shots.poll(shotBridge);
+            check(shotEvents.size() == before);
+            // A newer phone copy during the transfer cancels the screenshot.
+            check(shots.offer("Screenshot_2.png", png, shotBridge));
+            String secondId = shotEvents.getLast().optString("id");
+            shotBridge.token = "changed";
+            shots.receive(event("clipboardFileAck", secondId, 0).put("window", 8), shotBridge);
+            check(shotEvents.getLast().optString("type").equals("clipboardFileCancel"));
             System.out.println("Android file clipboard transfer tests passed");
         } finally {
             try (var paths = Files.walk(cache)) {
